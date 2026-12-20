@@ -13,8 +13,9 @@ import M2 from './missions/m2.js';
 import M3 from './missions/m3.js';
 import M4 from './missions/m4.js';
 import M5 from './missions/m5.js';
+import M6 from './missions/m6.js';
 
-const DEFS = { 1: M1, 2: M2, 3: M3, 4: M4, 5: M5 };
+const DEFS = { 1: M1, 2: M2, 3: M3, 4: M4, 5: M5, 6: M6 };
 const KEY = 'skyGuardians.v1';
 
 // ---------------- saving (one save slot per player on this browser) ----------------
@@ -238,7 +239,7 @@ function openMissionList() {
     return `<button class="mcard ${open ? '' : 'locked'} ${p?.done ? 'done' : ''}" data-m="${m.id}" ${open ? '' : 'aria-disabled="true"'}>
       <span class="n">Mission ${m.id} · pages ${esc(m.pages)}</span><b>${esc(m.title)}</b><span class="s">${esc(s)}</span></button>`;
   }).join('');
-  const c = modal(`<h2>Missions</h2><p class="small muted">Missions 1 to 5 are ready. Missions 6 to 10 and the Final Challenge come in the next builds.</p><div class="mgrid">${cards}</div>
+  const c = modal(`<h2>Missions</h2><p class="small muted">Missions 1 to 6 are ready. Missions 7 to 10 and the Final Challenge come in the next builds.</p><div class="mgrid">${cards}</div>
     <div class="row end"><button class="btn ghost" data-act="close">Close</button></div>`);
   c.onclick = e => {
     const b = e.target.closest('[data-m]');
@@ -305,10 +306,13 @@ function abortMission() {
   enterHub();
 }
 
-const STEPS = ['Briefing', 'Fly-in', 'Questions', 'Think!', 'Debrief'];
-function setStep(i, challenge) {
-  const steps = challenge ? ['Briefing', 'Fly-in', 'Questions', 'Think!', 'Rush', 'Debrief'] : STEPS;
-  $('#misSteps').innerHTML = steps.map((s, k) => `<li class="${k === i ? 'on' : k < i ? 'done' : ''}">${s}</li>`).join('');
+let STEPS = ['Briefing', 'Fly-in', 'Questions', 'Think!', 'Debrief'];
+function setSteps(def, challenge) {
+  STEPS = ['Briefing', 'Fly-in', 'Questions', 'Think!', ...(def.boss ? ['Boss'] : []), ...(challenge ? ['Rush'] : []), 'Debrief'];
+}
+function setStep(name) {
+  const i = STEPS.indexOf(name);
+  $('#misSteps').innerHTML = STEPS.map((s, k) => `<li class="${k === i ? 'on' : k < i ? 'done' : ''}">${s}</li>`).join('');
 }
 
 async function startMission(id) {
@@ -347,33 +351,42 @@ async function startMission(id) {
   try {
     setMusic('calm');
     current.cleanup = def.build(ctx) || null;
+    setSteps(def, challenge);
     // 1. briefing
-    setStep(0, challenge);
+    setStep('Briefing');
     await briefing(def, ctx);
     // 2. fly-in
-    setStep(1, challenge);
+    setStep('Fly-in');
     stop();
     await def.flyIn(ctx); check();
     // 3. questions
-    setStep(2, challenge);
+    setStep('Questions');
     const all = QUESTIONS[id] || [];
-    const normal = all.filter(q => !q.think), think = all.filter(q => q.think);
+    const normal = all.filter(q => !q.think && !q.bonus), think = all.filter(q => q.think), bonus = all.filter(q => q.bonus);
+    const flair = def.flair || null;
     setMusic(challenge ? 'fast' : 'calm');
     def.quizScene && def.quizScene(ctx);
     await intro(ctx, 'Question round', `Time to check what you learnt. ${normal.length} questions, about half of them typed.${challenge ? ' The faster you answer, the more points you get.' : ' If you slip, I will explain and you get a second try.'}`, 'Start the questions');
-    await runQuestions(normal, run, { kicker: 'Question round' }); check();
+    await runQuestions(normal, run, { kicker: 'Question round', flair }); check();
+    // hidden bonus question for sharp players (most answers right first time)
+    if (bonus.length && run.results.length && run.results.filter(r => r.correct).length / run.results.length >= 0.7) {
+      await bonusIntro(ctx, def);
+      await runQuestions(bonus, run, { kicker: 'Hidden bonus', flair }); check();
+    }
     // 4. think
-    setStep(3, challenge);
+    setStep('Think!');
     await intro(ctx, 'Think!', 'Two harder questions. The answers are in your chapter, but you need to think one step further. Each is worth 200 points.', 'Start Think!');
-    await runQuestions(think, run, { kicker: 'Think!' }); check();
+    await runQuestions(think, run, { kicker: 'Think!', flair }); check();
+    // boss round (missions that have one)
+    if (def.boss) { setStep('Boss'); await def.boss(ctx, run); check(); }
     // 5. rush (challenge only)
     if (challenge) {
-      setStep(4, challenge);
+      setStep('Rush');
       const pool = Object.entries(QUESTIONS).filter(([m]) => Number(m) <= id).flatMap(([, l]) => l.filter(q => q.rush));
       await runRush(pool, run, 60); check();
     }
     // 6. debrief
-    setStep(challenge ? 5 : 4, challenge);
+    setStep('Debrief');
     setMusic('calm');
     await debrief(id, run, ctx);
   } catch (e) {
@@ -381,6 +394,15 @@ async function startMission(id) {
   }
 }
 
+async function bonusIntro(ctx, def) {
+  const l = def.bonusLine || { who: 'breeze', text: 'You unlocked a hidden bonus question!' };
+  sfx.fanfare();
+  const p = showPanel(`<div class="kicker">Hidden bonus</div><h2>Bonus unlocked!</h2>${sayHTML(l)}`, '<button class="btn primary pulse" data-act="go">Show me</button>');
+  say(l.text, { who: l.who });
+  await ctx.act(p, ['go']);
+  stop();
+}
+const sayHTML = (l) => `<div class="say ${esc(l.who)}"><span class="who">${esc((AUDIO.CAST[l.who] || AUDIO.CAST.vayu).name)}</span>${esc(l.text)}</div>`;
 async function intro(ctx, kicker, text, btn) {
   const p = showPanel(`<div class="kicker">${esc(kicker)}</div><p class="caption">${esc(text)}</p>`, `<button class="btn primary pulse" data-act="go">${esc(btn)}</button>`);
   say(text);
@@ -393,10 +415,11 @@ async function briefing(def, ctx) {
   let i = 0;
   while (i < beats.length) {
     const b = beats[i];
-    const p = showPanel(`<div class="kicker">Briefing · ${i + 1} of ${beats.length}</div><h2>${esc(b.title)}</h2><div class="caption"><p>${esc(b.say)}</p></div>${b.html ? `<div class="beatx">${b.html}</div>` : ''}`,
+    const cap = b.lines ? `<div class="caption">${b.lines.map(sayHTML).join('')}</div>` : `<div class="caption"><p>${esc(b.say)}</p></div>`;
+    const p = showPanel(`<div class="kicker">Briefing · ${i + 1} of ${beats.length}</div><h2>${esc(b.title)}</h2>${cap}${b.html ? `<div class="beatx">${b.html}</div>` : ''}`,
       `${i > 0 ? '<button class="btn small ghost" data-act="back">Back</button>' : ''}<button class="btn small ghost" data-act="replay">Replay</button><button class="btn primary" data-act="next" id="beatNext">${i === beats.length - 1 ? 'Start the fly-in' : 'Next'}</button>`);
     const showP = runShow(b, ctx);
-    const speak = () => say(b.say).then(done => { if (done) p.querySelector('#beatNext')?.classList.add('pulse'); });
+    const speak = () => (b.lines ? AUDIO.sayLines(b.lines) : say(b.say)).then(done => { if (done) p.querySelector('#beatNext')?.classList.add('pulse'); });
     speak();
     let a;
     while (true) {

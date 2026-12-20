@@ -1,6 +1,6 @@
 // Question engine: typed, multiple choice, true/false, select-all, ordering and sorting
 import { showPanel, esc, shuffle, waitAct } from './ui.js';
-import { say, stop, sfx, settings } from './audio.js';
+import { say, sayLines, stop, sfx, settings, CAST } from './audio.js';
 
 // ---------- answer checking ----------
 export function norm(s) {
@@ -52,25 +52,33 @@ function addScore(run, pts) { run.score += pts; run.onScore && run.onScore(run);
 const LIMITS = { typed: 45, mcq: 25, tf: 20, multi: 45, order: 45, sort: 60 };
 
 // ---------- running a list of questions ----------
-export async function runQuestions(list, run, { kicker = 'Question round' } = {}) {
+export async function runQuestions(list, run, { kicker = 'Question round', flair = null } = {}) {
   for (let i = 0; i < list.length; i++) {
-    await askOne(list[i], run, `${kicker} · ${i + 1} of ${list.length}`);
+    await askOne(list[i], run, list.length > 1 ? `${kicker} · ${i + 1} of ${list.length}` : kicker, flair);
   }
 }
+// a typed answer that is close but not close enough ("So close!")
+function nearTyped(q, input) {
+  const t = norm(input); if (!t || !q.answers) return false;
+  return q.answers.some(a => { const b = norm(a); const d = lev(t, b); return d > tol(b.length) && d <= tol(b.length) + 3; });
+}
+const who = (w) => (CAST[w] || CAST.vayu).name;
 
 function header(q, run, label) {
   const tags = [];
   if (q.think) tags.push('<span class="tag think">Think! · 200 points</span>');
+  if (q.bonus) tags.push('<span class="tag think">Hidden bonus · 300 points</span>');
+  if (q.kind) tags.push(`<span class="tag kind">${esc(q.kind)}</span>`);
   if (run.double) tags.push('<span class="tag dbl">Double points</span>');
   if (q.exercise) tags.push(`<span class="tag">Exercise ${esc(q.exercise)}</span>`);
   if (q.page) tags.push(`<span class="tag">Page ${q.page}</span>`);
   return `<div class="kicker">${esc(label)}</div><div class="qmeta">${tags.join('')}</div>`;
 }
 
-function askOne(q, run, label) {
+function askOne(q, run, label, flair = null) {
   return new Promise(resolve => {
     const challenge = run.mode === 'challenge';
-    const base = q.think ? 200 : 100, floor = q.think ? 60 : 30;
+    const base = q.bonus ? 300 : q.think ? 200 : 100, floor = q.bonus ? 90 : q.think ? 60 : 30;
     const limit = (LIMITS[q.type] || 40) * (q.think ? 1.5 : 1);
     let tries = 0, clueN = 0, start = performance.now(), timerId = null, finished = false;
     const dbl = run.double; if (dbl) run.double = false;
@@ -79,7 +87,7 @@ function askOne(q, run, label) {
       if (challenge) {
         const left = Math.max(0, 1 - (performance.now() - start) / 1000 / limit);
         p = Math.round(floor + (base - floor) * left) - clueN * 20;
-      } else p = tries === 0 ? base : Math.round(base / 2);
+      } else p = (tries === 0 ? base : Math.round(base / 2)) - (flair ? clueN * 20 : 0);
       p = Math.max(0, p);
       return dbl ? p * 2 : p;
     };
@@ -110,13 +118,19 @@ function askOne(q, run, label) {
     };
     const foot = () => {
       const b = ['<button class="btn small ghost" data-act="read">Read aloud</button>'];
-      if (q.type === 'typed') b.push(`<button class="btn small ghost" data-act="clue">Letter clue${challenge ? ' (−20)' : ''}</button>`);
+      if (q.type === 'typed') b.push(`<button class="btn small ghost" data-act="clue">${flair ? 'Lifeline: letter clue (−20)' : `Letter clue${challenge ? ' (−20)' : ''}`}</button>`);
+      if (flair && q.type === 'mcq' && q.options.length > 2) b.push('<button class="btn small ghost" data-act="fifty">Lifeline: remove 2 (−20)</button>');
       if (q.type === 'order') b.push('<button class="btn small ghost" data-act="undo">Undo</button>');
       if (['typed', 'multi', 'order', 'sort'].includes(q.type)) b.push('<button class="btn primary" data-act="check" id="qCheck">Check</button>');
       return b.join('');
     };
     const p = showPanel(body(), foot());
     const $ = s => p.querySelector(s);
+    // feedback with a character's reaction line on top
+    const fbR = (cls, r, title, text) => {
+      $('#qFb').innerHTML = `<div class="fb ${cls}">${r ? `<div class="say ${esc(r.who)}"><span class="who">${esc(who(r.who))}</span>${esc(r.text)}</div>` : ''}<b>${esc(title)}</b>${esc(text || '')}</div>`;
+      $('#qFb').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    };
     const fb = (cls, title, text) => { $('#qFb').innerHTML = `<div class="fb ${cls}"><b>${esc(title)}</b>${esc(text || '')}</div>`; $('#qFb').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
     if (settings.narrate) say(q.q);
     const inp = $('#qIn');
@@ -140,6 +154,7 @@ function askOne(q, run, label) {
       const act = e.target.closest('[data-act]')?.dataset.act;
       if (act === 'read') { readAloud(); return; }
       if (act === 'clue') { giveClue(); return; }
+      if (act === 'fifty') { fifty(); return; }
       if (act === 'undo') { seq.pop(); drawSeq(); return; }
       if (act === 'check') { submit(); return; }
       const c = e.target.closest('.chip'); if (!c || c.disabled) return;
@@ -161,6 +176,15 @@ function askOne(q, run, label) {
       if (q.type === 'multi') t += ' The choices are: ' + multiOpts.map(o => o.t).join(', ') + '.';
       if (q.type === 'order') t += ' The items are: ' + orderItems.map(o => o.t).join(', ') + '.';
       say(t, { force: true });
+    }
+    function fifty() {
+      if (clueN) return;
+      const wrong = shuffle([...p.querySelectorAll('[data-i]')].filter(c => Number(c.dataset.i) !== q.correct && !c.disabled)).slice(0, 2);
+      if (!wrong.length) return;
+      clueN = 1; sfx.whoosh();
+      wrong.forEach(c => { c.disabled = true; c.style.opacity = 0.3; });
+      p.querySelector('[data-act=fifty]')?.setAttribute('disabled', '');
+      if (challenge) { const pt = $('#qPts'); if (pt) pt.textContent = ptsNow(); }
     }
     function giveClue() {
       const word = q.clue || (q.answers && q.answers[0]) || '';
@@ -243,24 +267,45 @@ function askOne(q, run, label) {
         addScore(run, pts);
         if (tries === 1) { run.streak++; } else run.streak = 0;
         let streakMsg = '';
-        if (tries === 1 && run.streak > 0 && run.streak % 5 === 0) { run.double = true; streakMsg = ` ${run.streak} in a row! The next question is worth double points.`; }
-        fb('good', `Correct! +${pts} points.${streakMsg}`, q.explain);
-        say(`Correct! ${q.explain}`);
+        const every = flair ? 3 : 5;
+        const hot = tries === 1 && run.streak > 0 && run.streak % every === 0;
+        if (hot) { run.double = true; streakMsg = ` ${run.streak} in a row! The next question is worth double points.`; }
+        if (flair) {
+          const r = flair.react(hot ? 'streak' : tries === 1 ? 'correct' : 'second', run);
+          fbR('good', r, `+${pts} points.${streakMsg}`, q.explain);
+          sayLines([r, { who: 'vayu', text: q.explain }]);
+        } else {
+          fb('good', `Correct! +${pts} points.${streakMsg}`, q.explain);
+          say(`Correct! ${q.explain}`);
+        }
         run.results.push({ id: q.id, correct: tries === 1, points: pts });
         if (tries > 1) run.missed.push(q.id);
         finish();
       } else if (canRetry) {
         sfx.wrong();
         run.streak = 0;
-        fb('bad', 'Not quite. Here is a hint, then try once more.', q.explain);
-        say(`Not quite. ${q.explain} Try once more.`);
+        if (flair) {
+          const near = (q.type === 'typed' && nearTyped(q, inp.value)) || (q.type === 'multi' && Math.abs(picks.size - q.correct.length) + q.correct.filter(i => !picks.has(i)).length <= 1);
+          const r = flair.react(near ? 'near' : 'retry', run);
+          fbR('bad', r, 'Here is a hint, then try once more.', q.explain);
+          sayLines([r, { who: 'vayu', text: q.explain }]);
+        } else {
+          fb('bad', 'Not quite. Here is a hint, then try once more.', q.explain);
+          say(`Not quite. ${q.explain} Try once more.`);
+        }
         if (q.type === 'typed') { inp.select(); }
         if (q.type === 'order') { seq = []; drawSeq(); }
       } else {
         sfx.wrong();
         run.streak = 0;
-        fb('bad', 'Not this time.', `${correctText()} ${q.explain}`);
-        say(`Not this time. ${q.explain}`);
+        if (flair) {
+          const r = flair.react('wrong', run);
+          fbR('bad', r, correctText(), q.explain);
+          sayLines([r, { who: 'vayu', text: q.explain }]);
+        } else {
+          fb('bad', 'Not this time.', `${correctText()} ${q.explain}`);
+          say(`Not this time. ${q.explain}`);
+        }
         run.results.push({ id: q.id, correct: false, points: 0 });
         run.missed.push(q.id);
         finish();
