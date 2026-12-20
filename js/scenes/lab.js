@@ -267,3 +267,55 @@ export function makeTank() {
   };
   return g;
 }
+
+// a candle on a small stand; flame strength 0..1 (0 = out, with a wisp of smoke)
+export function makeCandle() {
+  const g = new THREE.Group();
+  const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 0.05, 28), mat(0x9aa7b3, { r: 0.3, m: 0.7 }));
+  stand.position.y = 0.025; stand.castShadow = true; g.add(stand);
+  const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.08, 0.08, 20), mat(0x9aa7b3, { r: 0.3, m: 0.7 }));
+  cup.position.y = 0.09; g.add(cup);
+  const wax = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.42, 24), mat(0xfff6e6, { r: 0.6, extra: { emissive: 0xffa040, emissiveIntensity: 0 } }));
+  wax.position.y = 0.33; wax.castShadow = true; g.add(wax);
+  const wick = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.05, 6), mat(0x222222)); wick.position.y = 0.565; g.add(wick);
+  const flame = new THREE.Group(); flame.position.y = 0.59; g.add(flame);
+  const outer = new THREE.Mesh(new THREE.SphereGeometry(0.045, 16, 12), new THREE.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
+  outer.scale.set(1, 2.6, 1); outer.position.y = 0.06; flame.add(outer);
+  const inner = new THREE.Mesh(new THREE.SphereGeometry(0.022, 12, 8), new THREE.MeshBasicMaterial({ color: 0xfff4c0, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false }));
+  inner.scale.set(1, 2.2, 1); inner.position.y = 0.04; flame.add(inner);
+  const blue = new THREE.Mesh(new THREE.SphereGeometry(0.022, 12, 8), new THREE.MeshBasicMaterial({ color: 0x4a7dff, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false }));
+  blue.position.y = 0.005; flame.add(blue);
+  const halo = glow(0xffa040, 0.6, 0.8); halo.position.y = 0.07; flame.add(halo);
+  const light = new THREE.PointLight(0xffa040, 3, 3); light.position.y = 0.1; flame.add(light);
+  const smoke = [];
+  for (let i = 0; i < 10; i++) { const s = glow(0x8f989f, 0.1, 0); s.material.blending = THREE.NormalBlending; s.position.y = 0.6; g.add(s); smoke.push({ s, p: i / 10 }); }
+  const st = { flame: 1, smoke: 0 };
+  g.userData.state = st;
+  g.userData.tick = (dt, t) => {
+    const f = st.flame;
+    flame.visible = f > 0.02;
+    const fl = 1 + Math.sin(t * 17) * 0.06 + Math.sin(t * 31) * 0.04;
+    flame.scale.set(0.5 + f * 0.5, (0.35 + f * 0.65) * fl, 0.5 + f * 0.5);
+    flame.rotation.z = Math.sin(t * 5) * 0.05 * f;
+    halo.material.opacity = 0.8 * f; light.intensity = 3 * f * fl;
+    wax.material.emissiveIntensity = 0.12 * f;
+    for (const sm of smoke) {
+      sm.p = (sm.p + dt * 0.45) % 1;
+      sm.s.position.set(Math.sin(sm.p * 8 + t) * 0.04, 0.6 + sm.p * 0.9, 0);
+      sm.s.scale.setScalar(0.05 + sm.p * 0.3);
+      sm.s.material.opacity = st.smoke * (1 - sm.p) * 0.55;
+    }
+  };
+  return g;
+}
+
+// a big glass tumbler, open at the bottom, that can be lowered over a candle
+export function makeTumbler(h = 1.15, r = 0.42) {
+  const g = new THREE.Group();
+  const side = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 0.92, h, 40, 1, true), glassMat({ opacity: 0.2 }));
+  side.position.y = h / 2; g.add(side);
+  const top = new THREE.Mesh(new THREE.CircleGeometry(r, 40), glassMat({ opacity: 0.3 })); top.rotation.x = -Math.PI / 2; top.position.y = h; g.add(top);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(r * 0.92, 0.012, 6, 40), glassMat({ opacity: 0.5 })); rim.rotation.x = Math.PI / 2; rim.position.y = 0.006; g.add(rim);
+  g.userData = { h, r };
+  return g;
+}

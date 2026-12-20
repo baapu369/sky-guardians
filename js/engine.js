@@ -85,11 +85,16 @@ export function resize() {
   E.fit = fitFactor();
 }
 
-// How much further the camera should stand back on narrow screens
+// How much further the camera should stand back when the visible part of the screen is small.
+// The camera keeps the full-screen frustum and shifts it (setViewOffset), so a panel at the side or
+// bottom crops the view. Compare the visible angle across and down with a laptop with the side panel.
 export function fitFactor() {
-  const w = innerWidth - E.insets.right, h = innerHeight - E.insets.bottom;
-  const a = Math.max(0.3, w / Math.max(1, h));
-  return a >= 1.25 ? 1 : Math.min(2.6, 1.25 / a);
+  const W = innerWidth, H = Math.max(1, innerHeight);
+  const vw = Math.max(1, W - E.insets.right), vh = Math.max(1, H - E.insets.bottom);
+  const across = vw / H, down = vh / H;          // proportional to tan of the visible half-angles
+  const refAcross = 1.06, refDown = 1.0;          // laptop 1280x800 with the side panel open
+  const k = Math.max(refAcross / across, refDown / down);
+  return Math.max(1, Math.min(2.6, Math.pow(k, 0.85)));
 }
 
 export function setScene(obj) {
@@ -172,7 +177,7 @@ export function addLabel(sceneObj, obj, text, dy = 0, cls = '') {
   if (E.current !== sceneObj) el.style.display = 'none';
   (sceneObj.labels ||= []).push(l);
   l.set = s => { el.textContent = s; };
-  l.show = v => { l.hidden = !v; el.style.display = v ? '' : 'none'; };
+  l.show = v => { l.hidden = !v; el.style.display = v && E.current === sceneObj ? '' : 'none'; };
   return l;
 }
 export function removeLabels(sceneObj) {

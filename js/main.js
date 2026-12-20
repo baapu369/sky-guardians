@@ -10,8 +10,11 @@ import { QUESTIONS } from './data/questions.js';
 import { runQuestions, runRush, newRun } from './quiz.js';
 import M1 from './missions/m1.js';
 import M2 from './missions/m2.js';
+import M3 from './missions/m3.js';
+import M4 from './missions/m4.js';
+import M5 from './missions/m5.js';
 
-const DEFS = { 1: M1, 2: M2 };
+const DEFS = { 1: M1, 2: M2, 3: M3, 4: M4, 5: M5 };
 const KEY = 'skyGuardians.v1';
 
 // ---------------- saving (one save slot per player on this browser) ----------------
@@ -235,7 +238,7 @@ function openMissionList() {
     return `<button class="mcard ${open ? '' : 'locked'} ${p?.done ? 'done' : ''}" data-m="${m.id}" ${open ? '' : 'aria-disabled="true"'}>
       <span class="n">Mission ${m.id} · pages ${esc(m.pages)}</span><b>${esc(m.title)}</b><span class="s">${esc(s)}</span></button>`;
   }).join('');
-  const c = modal(`<h2>Missions</h2><p class="small muted">Missions 1 and 2 are ready. Missions 3 to 10 and the Final Challenge come in the next builds.</p><div class="mgrid">${cards}</div>
+  const c = modal(`<h2>Missions</h2><p class="small muted">Missions 1 to 5 are ready. Missions 6 to 10 and the Final Challenge come in the next builds.</p><div class="mgrid">${cards}</div>
     <div class="row end"><button class="btn ghost" data-act="close">Close</button></div>`);
   c.onclick = e => {
     const b = e.target.closest('[data-m]');
@@ -392,20 +395,39 @@ async function briefing(def, ctx) {
     const b = beats[i];
     const p = showPanel(`<div class="kicker">Briefing · ${i + 1} of ${beats.length}</div><h2>${esc(b.title)}</h2><div class="caption"><p>${esc(b.say)}</p></div>${b.html ? `<div class="beatx">${b.html}</div>` : ''}`,
       `${i > 0 ? '<button class="btn small ghost" data-act="back">Back</button>' : ''}<button class="btn small ghost" data-act="replay">Replay</button><button class="btn primary" data-act="next" id="beatNext">${i === beats.length - 1 ? 'Start the fly-in' : 'Next'}</button>`);
-    const showP = b.show ? b.show(ctx) : Promise.resolve();
+    const showP = runShow(b, ctx);
     const speak = () => say(b.say).then(done => { if (done) p.querySelector('#beatNext')?.classList.add('pulse'); });
     speak();
     let a;
     while (true) {
       a = await ctx.act(p, ['back', 'replay', 'next']);
-      if (a === 'replay') { if (b.show) b.show(ctx); speak(); continue; }
+      if (a === 'replay') { runShow(b, ctx); speak(); continue; }
       break;
     }
-    await Promise.race([showP, ENG.wait(0.01)]);
     stop();
     i += a === 'back' ? -1 : 1;
   }
+  stopShow();
 }
+
+// Each lesson animation runs on its own; moving to another beat stops the old one,
+// so a half-finished animation never keeps changing the scene afterwards.
+class StaleBeat extends Error {}
+let beatSeq = 0;
+function stopShow() { beatSeq++; ENG.clearTweens(); }
+function runShow(b, ctx) {
+  stopShow();
+  if (!b.show) return Promise.resolve();
+  const my = beatSeq;
+  const live = () => { if (my !== beatSeq) throw new StaleBeat(); ctx.check(); };
+  const bctx = Object.assign(Object.create(ctx), {
+    async wait(s) { live(); await ENG.wait(s); live(); },
+    async cam(p, l, d) { live(); await ENG.flyCam(p, l, d); live(); },
+    async tween(d, fn, e) { live(); await ENG.tween(d, (k) => { if (my === beatSeq) fn(k); }, e); live(); },
+  });
+  return Promise.resolve().then(() => b.show(bctx)).catch(e => { if (!(e instanceof StaleBeat) && !(e instanceof Abort)) console.error(e); });
+}
+
 
 async function debrief(id, run, ctx) {
   const qs = run.results;

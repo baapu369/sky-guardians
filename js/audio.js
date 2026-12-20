@@ -50,6 +50,11 @@ const ROMAN = { i: 'one', ii: 'two', iii: 'three', iv: 'four', v: 'five', vi: 's
 export function speakable(text) {
   return String(text)
     .replace(/\s+/g, ' ')
+    // fill-in blanks and symbols that speech engines read out letter by letter ("underscore underscore")
+    .replace(/_{2,}/g, ' blank, ').replace(/_/g, ' ').replace(/…|\.{3,}/g, ', ')
+    .replace(/\s*(→|->|⟶)\s*/g, ', gives, ').replace(/\s+\+\s+/g, ' plus ')
+    .replace(/(\d)\s*×/g, '$1 times').replace(/−\s*(\d)/g, ' minus $1')
+    .replace(/[×·•▲▼★☆—|*#=<>\[\]{}\\\/^~`"]/g, ' ')
     .replace(/\bCO2\b/g, 'carbon dioxide').replace(/\bO2\b/g, 'oxygen').replace(/\bN2\b/g, 'nitrogen').replace(/\bH2O\b/g, 'water')
     .replace(/\be\.g\./gi, 'for example').replace(/\bi\.e\./gi, 'that is').replace(/\betc\./gi, 'et cetera')
     .replace(/\bDr\./g, 'Doctor').replace(/\bMr\./g, 'Mister').replace(/\bMrs\./g, 'Missis')
@@ -62,7 +67,7 @@ export function speakable(text) {
     .replace(/(\d)\s*[–-]\s*(\d)/g, '$1 to $2')
     .replace(/%/g, ' percent')
     .replace(/[()]/g, ', ')
-    .replace(/\s+([,.!?:;])/g, '$1').replace(/,\s*,/g, ',').replace(/\s+/g, ' ').trim();
+    .replace(/\s+([,.!?:;])/g, '$1').replace(/,\s*([,.!?])/g, '$1').replace(/^\s*,\s*/, '').replace(/,\s*$/, '').replace(/\s+/g, ' ').trim();
 }
 // Split into short pieces: whole sentences, and long sentences again at commas,
 // because some browsers cut off a single long utterance part-way.
