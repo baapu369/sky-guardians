@@ -95,6 +95,10 @@ export const CAST = {
   vayu: { name: 'Professor Vayu', pitch: 1, rate: 1 },
   breeze: { name: 'Breeze', pitch: 1.35, rate: 1.1 },
   muggy: { name: 'Captain Muggy', pitch: 0.55, rate: 0.88 },
+  ultra: { name: 'Lord Ultra', pitch: 0.7, rate: 0.92 },
+  smog: { name: 'Baron Smog', pitch: 0.6, rate: 0.9 },
+  drought: { name: 'Queen Drought', pitch: 1.15, rate: 0.95 },
+  gus: { name: 'Greedy Gus', pitch: 0.8, rate: 1.05 },
 };
 let srcNode = null;
 // Each character's lines are joined into a few sound files; a clip is [file, start, length].

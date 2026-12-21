@@ -14,8 +14,15 @@ import M3 from './missions/m3.js';
 import M4 from './missions/m4.js';
 import M5 from './missions/m5.js';
 import M6 from './missions/m6.js';
+import M7 from './missions/m7.js';
+import M8 from './missions/m8.js';
+import M9 from './missions/m9.js';
+import M10 from './missions/m10.js';
+import M11 from './missions/m11.js';
+import { CLIPS as COMMON_CLIPS } from './data/voice-common.js';
 
-const DEFS = { 1: M1, 2: M2, 3: M3, 4: M4, 5: M5, 6: M6 };
+AUDIO.registerClips(COMMON_CLIPS); // lines every mission can use (the spelling note)
+const DEFS = { 1: M1, 2: M2, 3: M3, 4: M4, 5: M5, 6: M6, 7: M7, 8: M8, 9: M9, 10: M10, 11: M11 };
 const KEY = 'skyGuardians.v1';
 
 // ---------------- saving (one save slot per player on this browser) ----------------
@@ -81,7 +88,7 @@ function boot() {
   document.getElementById('loading').classList.add('hidden');
   showTitle();
   wireButtons();
-  window.SG = { state, store, settings, E, debug: { lastRun: null } }; // for testing and curious grown-ups
+  window.SG = { state, store, settings, E, debug: { lastRun: null, cert: () => printCertificate() } }; // for testing and curious grown-ups
 }
 
 function unlock() { AUDIO.unlockAudio(); AUDIO.unlockSpeech(); AUDIO.applyVolumes(); }
@@ -239,7 +246,7 @@ function openMissionList() {
     return `<button class="mcard ${open ? '' : 'locked'} ${p?.done ? 'done' : ''}" data-m="${m.id}" ${open ? '' : 'aria-disabled="true"'}>
       <span class="n">Mission ${m.id} · pages ${esc(m.pages)}</span><b>${esc(m.title)}</b><span class="s">${esc(s)}</span></button>`;
   }).join('');
-  const c = modal(`<h2>Missions</h2><p class="small muted">Missions 1 to 6 are ready. Missions 7 to 10 and the Final Challenge come in the next builds.</p><div class="mgrid">${cards}</div>
+  const c = modal(`<h2>Missions</h2><p class="small muted">All eleven missions are ready, including the Grand Challenge.</p><div class="mgrid">${cards}</div>
     <div class="row end"><button class="btn ghost" data-act="close">Close</button></div>`);
   c.onclick = e => {
     const b = e.target.closest('[data-m]');
@@ -308,7 +315,7 @@ function abortMission() {
 
 let STEPS = ['Briefing', 'Fly-in', 'Questions', 'Think!', 'Debrief'];
 function setSteps(def, challenge) {
-  STEPS = ['Briefing', 'Fly-in', 'Questions', 'Think!', ...(def.boss ? ['Boss'] : []), ...(challenge ? ['Rush'] : []), 'Debrief'];
+  STEPS = ['Briefing', 'Fly-in', 'Questions', 'Think!', ...(def.boss ? ['Boss'] : []), ...(def.reviewMissed ? ['Second chance'] : []), ...(challenge ? ['Rush'] : []), 'Debrief'];
 }
 function setStep(name) {
   const i = STEPS.indexOf(name);
@@ -366,7 +373,9 @@ async function startMission(id) {
     const flair = def.flair || null;
     setMusic(challenge ? 'fast' : 'calm');
     def.quizScene && def.quizScene(ctx);
-    await intro(ctx, 'Question round', `Time to check what you learnt. ${normal.length} questions, about half of them typed.${challenge ? ' The faster you answer, the more points you get.' : ' If you slip, I will explain and you get a second try.'}`, 'Start the questions');
+    const typedN = normal.filter(q => q.type === 'typed').length;
+    const each = normal[0] && normal[0].points ? ` Each is worth ${normal[0].points} points.` : '';
+    await intro(ctx, 'Question round', `Time to check what you learnt. ${normal.length} questions, ${typedN >= normal.length / 3 ? 'about half of them typed' : 'most of them puzzles that join ideas from different missions'}.${each}${challenge ? ' The faster you answer, the more points you get.' : ' If you slip, I will explain and you get a second try.'}`, 'Start the questions');
     await runQuestions(normal, run, { kicker: 'Question round', flair }); check();
     // hidden bonus question for sharp players (most answers right first time)
     if (bonus.length && run.results.length && run.results.filter(r => r.correct).length / run.results.length >= 0.7) {
@@ -375,10 +384,13 @@ async function startMission(id) {
     }
     // 4. think
     setStep('Think!');
-    await intro(ctx, 'Think!', 'Two harder questions. The answers are in your chapter, but you need to think one step further. Each is worth 200 points.', 'Start Think!');
+    const nums = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six'];
+    await intro(ctx, 'Think!', `${nums[think.length] || think.length} harder question${think.length === 1 ? '' : 's'}. The answers are in your chapter, but you need to think one step further. Each is worth ${(think[0] && think[0].points) || 200} points.`, 'Start Think!');
     await runQuestions(think, run, { kicker: 'Think!', flair }); check();
     // boss round (missions that have one)
     if (def.boss) { setStep('Boss'); await def.boss(ctx, run); check(); }
+    // second chance at every question missed in the earlier missions (Grand Challenge)
+    if (def.reviewMissed) { setStep('Second chance'); await secondChance(def, ctx, run, id); check(); }
     // 5. rush (challenge only)
     if (challenge) {
       setStep('Rush');
@@ -392,6 +404,30 @@ async function startMission(id) {
   } catch (e) {
     if (!(e instanceof Abort)) { console.error(e); toast('Something went wrong. Back to the Sky Station.'); abortMission(); }
   }
+}
+
+async function secondChance(def, ctx, run, id) {
+  const ids = [];
+  for (let m = 1; m < id; m++) for (const qid of state.missed[m] || []) ids.push([m, qid]);
+  const pool = ids.map(([m, qid]) => { const q = (QUESTIONS[m] || []).find(x => x.id === qid); return q ? { m, q } : null; }).filter(Boolean).slice(0, 15);
+  const L = def.reviewMissed;
+  if (!pool.length) {
+    const p = showPanel(`<div class="kicker">Second chance</div><h2>Nothing to review</h2>${sayHTML(L.none)}`, '<button class="btn primary pulse" data-act="go">Continue</button>');
+    say(L.none.text, { who: L.none.who });
+    await ctx.act(p, ['go']); stop(); return;
+  }
+  const p = showPanel(`<div class="kicker">Second chance</div><h2>${pool.length} question${pool.length === 1 ? '' : 's'} to try again</h2>${sayHTML(L.intro)}`, '<button class="btn primary pulse" data-act="go">Start</button>');
+  say(L.intro.text, { who: L.intro.who });
+  await ctx.act(p, ['go']); stop();
+  const n0 = run.results.length, m0 = run.missed.length;
+  const list = pool.map(({ q }) => ({ ...q, think: false, bonus: false, points: Math.round(((q.points || (q.bonus ? 300 : q.think ? 200 : 100))) / 2) }));
+  await runQuestions(list, run, { kicker: 'Second chance', flair: def.flair || null }); ctx.check();
+  // these answers do not count towards this mission's stars; right ones come off the missed list
+  const res = run.results.splice(n0); run.missed.splice(m0);
+  res.forEach((r, k) => { if (r.points > 0) { const { m, q } = pool[k]; state.missed[m] = (state.missed[m] || []).filter(x => x !== q.id); } });
+  save();
+  const fixed = res.filter(r => r.points > 0).length;
+  toast(`${fixed} of ${pool.length} crossed off your missed list.`);
 }
 
 async function bonusIntro(ctx, def) {
@@ -470,20 +506,48 @@ async function debrief(id, run, ctx) {
     ${starsSVG(stars)}
     <div class="bigscore">${run.score}</div><p class="center muted">points${newBest && prev.best ? ' · new best!' : ''}</p>
     <p>You got <b>${right} of ${qs.length}</b> questions right on the first try.</p>
-    <p>The <b>${esc(meta.panel)}</b> panel on the Balance Meter is now lit.</p>
-    ${missedN ? `<p class="small muted">${missedN} question${missedN > 1 ? 's' : ''} you missed will come back in the Final Challenge.</p>` : '<p class="small muted">No missed questions. Brilliant flying!</p>'}
+    <p>${id === 11 ? 'The <b>Grand Challenge</b> banner on the Balance Meter now shines.' : `The <b>${esc(meta.panel)}</b> panel on the Balance Meter is now lit.`}</p>
+    ${run.spelling && run.spelling.length ? `<p class="spell"><b>Words to practise spelling</b>${[...new Set(run.spelling)].map(esc).join(', ')}</p>` : ''}
+    ${missedN ? `<p class="small muted">${missedN} question${missedN > 1 ? 's' : ''} you missed ${id < 11 ? 'will come back for a second chance in the Grand Challenge (Mission 11).' : 'can be tried again by playing this mission again.'}</p>` : '<p class="small muted">No missed questions. Brilliant flying!</p>'}
     ${!nextReady && next ? `<p class="small muted">Mission ${next.id}: ${esc(next.title)} comes in the next build of the game.</p>` : ''}`,
-    `<button class="btn small ghost" data-act="replay">Play again</button><button class="btn ${nextReady ? 'ghost' : 'primary'}" data-act="hub">Sky Station</button>${nextReady ? `<button class="btn primary pulse" data-act="next">Next mission</button>` : ''}`);
+    `<button class="btn small ghost" data-act="replay">Play again</button>${meta.certificate ? '<button class="btn small" data-act="cert">Print certificate</button>' : ''}<button class="btn ${nextReady ? 'ghost' : 'primary'}" data-act="hub">Sky Station</button>${nextReady ? `<button class="btn primary pulse" data-act="next">Next mission</button>` : ''}`);
   sfx.fanfare();
   for (let s = 0; s < stars; s++) setTimeout(() => sfx.star(s), 500 + s * 300);
-  say(`Mission complete! You earned ${stars} star${stars > 1 ? 's' : ''} and ${run.score} points. The ${meta.panel} panel on the Balance Meter is now lit.`);
-  const a = await ctx.act(p, ['replay', 'hub', 'next']);
+  say(`Mission complete! You earned ${stars} star${stars > 1 ? 's' : ''} and ${run.score} points. ${id === 11 ? 'The Grand Challenge banner on the Balance Meter now shines.' : `The ${meta.panel} panel on the Balance Meter is now lit.`}`);
+  let a;
+  while ((a = await ctx.act(p, ['replay', 'hub', 'next', 'cert'])) === 'cert') printCertificate();
   stop();
   if (current?.cleanup) current.cleanup();
   current = null;
   if (a === 'hub') enterHub();
   else if (a === 'replay') startMission(id);
   else if (a === 'next') startMission(id + 1);
+}
+
+// a printable Sky Guardian certificate with the pilot's name and stars
+function printCertificate() {
+  const name = state.name || 'Sky Guardian';
+  const done = MISSIONS.filter(m => state.progress[m.id]?.done);
+  const stars = done.reduce((n, m) => n + (state.progress[m.id].stars || 0), 0);
+  const best = done.reduce((n, m) => n + (state.progress[m.id].best || 0), 0);
+  const date = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' });
+  const rows = MISSIONS.map(m => { const p = state.progress[m.id]; return `<tr><td>${m.id}</td><td>${esc(m.title)}</td><td>${p?.done ? '★'.repeat(p.stars) + '☆'.repeat(3 - p.stars) : 'Not yet flown'}</td></tr>`; }).join('');
+  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Sky Guardian certificate</title><style>
+    body{font-family:Georgia,serif;margin:0;padding:24px;color:#13263b}
+    .c{border:10px double #1a6fa8;border-radius:18px;padding:36px 44px;text-align:center;max-width:820px;margin:auto}
+    h1{font-size:44px;margin:6px 0;color:#1a6fa8;letter-spacing:2px} h2{font-size:34px;margin:18px 0 6px}
+    .sub{font-size:18px;color:#3a5470} table{margin:18px auto;border-collapse:collapse;font-size:15px} td{padding:3px 12px;border-bottom:1px solid #d6e2ee;text-align:left}
+    .foot{display:flex;justify-content:space-between;margin-top:26px;font-size:15px;color:#3a5470} .btn{margin:18px auto;display:block;font-size:16px;padding:8px 18px}
+    @media print{.btn{display:none}}</style></head><body><div class="c">
+    <div class="sub">Sky Guardians · Air and Atmosphere</div><h1>SKY GUARDIAN CERTIFICATE</h1>
+    <div class="sub">This certifies that</div><h2>${esc(name)}</h2>
+    <div class="sub">has flown ${done.length} of ${MISSIONS.length} missions, earned ${stars} of ${MISSIONS.length * 3} stars and scored ${best} points,<br>keeping the gases of the atmosphere in balance.</div>
+    <table>${rows}</table>
+    <div class="foot"><span>Professor Vayu, Sky Station</span><span>${esc(date)}</span><span>Breeze the drone</span></div>
+    </div><button class="btn" onclick="print()">Print</button></body></html>`;
+  const w = window.open('', '_blank');
+  if (!w) { toast('Allow pop-ups for this page to open the certificate.'); return; }
+  w.document.open(); w.document.write(html); w.document.close();
 }
 
 boot();

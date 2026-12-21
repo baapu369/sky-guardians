@@ -3,7 +3,7 @@
 A 3D drone mission game for the ICSE chapter **Air and Atmosphere** (pages 36 to 46), for 12 to 13 year olds.
 You fly Breeze the drone around the Sky Station, start missions at the glowing gates, and keep the Balance Meter lit.
 
-This build has the Sky Station, Learn and Challenge modes, voice narration, saving, and six full missions:
+This build has the Sky Station, Learn and Challenge modes, voice narration, saving, and all eleven missions:
 
 1. **Air Lab** (pages 36 to 37): what air is made of, the atmosphere as a blanket, the ozone layer heights, and why air has mass.
 2. **Gas Detective** (page 37): gas ID cards for nitrogen, oxygen and carbon dioxide, the glowing splinter test and the limewater test.
@@ -12,7 +12,16 @@ This build has the Sky Station, Learn and Challenge modes, voice narration, savi
 5. **Hot Car** (page 39): infrared, visible and ultraviolet rays, the greenhouse effect, greenhouse gases and the glass house.
 6. **Drying Race** (page 40): humidity, why clothes dry slowly in the rainy season, and what water vapour does for living things. This mission has recorded character voices, a countdown to the Sky Parade, puzzle questions and a boss battle with Captain Muggy.
 
-Missions 7 to 10 and the Final Challenge come in later builds.
+7. **Ozone Shield** (pages 36, 39, 40): where ozone forms (16 km) and is thickest (23 km), three atoms of oxygen, which rays reach the Earth, and why ultraviolet rays are harmful. Breeze patches the ozone layer before Lord Ultra's ultraviolet storm.
+8. **Balance Keepers** (pages 41 to 42, Exercise Q6): biogeochemical cycles, what releases and removes oxygen and carbon dioxide, and the sealed-cage experiment. Boss: Baron Smog.
+9. **Droplet Ride** (pages 40, 42 to 43): Breeze rides the water cycle as a droplet: evaporation, clouds, rain and snow, transpiration, and animals giving water back. Boss: Queen Drought.
+10. **Nitrogen Cycle** (page 43): why nitrogen must be fixed, lightning and leguminous plants, proteins in animals, and soil bacteria returning nitrogen to the air. Boss: Greedy Gus.
+
+11. **Grand Challenge** (pages 36 to 46): thinking questions that join ideas from two or more missions, worth 300 points each (Think! questions 500, hidden bonus 600). All five villains return as the Chaos Council: a villain gauntlet against the clock, then a boss battle against all five. A **second chance** round brings back every question missed in Missions 1 to 10 (half points, and right answers are crossed off the missed list). The debrief has a **Print certificate** button with the pilot's name, missions and stars. The Grand Challenge takes the place of the Final Challenge in the original plan.
+
+Missions 6 to 11 have recorded character voices, a countdown race, puzzle questions (detective cases, spot the mistake, odd one out, what if, predict first), lifelines, a hidden bonus question and a boss battle.
+
+When a typed answer is accepted despite a small spelling slip, the game still says so and shows the correct spelling, and the debrief lists the words to practise.
 
 ---
 
@@ -22,7 +31,7 @@ You need a free GitHub account. Everything below is done in a web browser on a l
 
 ### 1. Unzip the game
 Unzip `sky-guardians.zip`. You get a folder called `sky-guardians` with these inside:
-`index.html`, `README.md`, and the `css`, `js` and `audio` folders.
+`index.html`, `README.md`, and the `audio`, `css`, `js` and `tools` folders.
 
 ### 2. Create a new repository
 1. Go to [github.com](https://github.com) and sign in.
@@ -34,11 +43,12 @@ Unzip `sky-guardians.zip`. You get a folder called `sky-guardians` with these in
 ### 3. Upload the files
 1. On the new, empty repository page, click the link **uploading an existing file**.
 2. Open the unzipped `sky-guardians` folder on your computer.
-3. Select **everything inside it** (`index.html`, `README.md`, `css`, `js`, `audio`) and drag it all into the upload box in the browser.
-   Drag the things *inside* the folder, not the folder itself, so that `index.html` sits at the top level of the repository.
-   (Dragging folders works in Chrome and Microsoft Edge.)
-4. Wait until every file has finished uploading, then click **Commit changes** at the bottom.
-5. Check the repository page: you should see `index.html`, `README.md`, `css`, `js` and `audio` listed at the top level.
+3. GitHub's upload page takes at most 100 files at a time, and the game has more, so upload it in two goes.
+   **First go:** select `index.html`, `README.md` and the `css`, `js` and `tools` folders, and drag them into the upload box in the browser.
+   Drag the things *inside* the `sky-guardians` folder, not the folder itself, so that `index.html` sits at the top level of the repository.
+   (Dragging folders works in Chrome and Microsoft Edge.) Wait until every file has finished uploading, then click **Commit changes** at the bottom.
+4. **Second go:** click **Add file → Upload files**, drag in the `audio` folder, wait for it to finish, and click **Commit changes**.
+5. Check the repository page: you should see `index.html`, `README.md`, `audio`, `css`, `js` and `tools` listed at the top level.
 
 ### 4. Turn on GitHub Pages
 1. In the repository, click **Settings** (top menu), then **Pages** (left menu).
@@ -49,7 +59,7 @@ Unzip `sky-guardians.zip`. You get a folder called `sky-guardians` with these in
 5. Open that link. That is the game. Share it with your students.
 
 ### Updating the game later
-Upload the new files the same way (**Add file → Upload files**) and commit. Files with the same name are replaced. The site updates within a few minutes.
+Upload the new files the same way (**Add file → Upload files**, at most 100 files at a time) and commit. Files with the same name are replaced. The site updates within a few minutes.
 
 ---
 
@@ -65,8 +75,8 @@ Upload the new files the same way (**Add file → Upload files**) and commit. Fi
 - **Controls in the Sky Station:** arrow keys or W A S D to fly, R and F (or the Up and Down buttons on a phone) to go up and down. On a phone, use the joystick.
 - Opening `index.html` straight from a folder by double-clicking does not work, because browsers block this kind of game from local files. Use the GitHub Pages link.
 
-## Recorded voices (Mission 6)
-Mission 6 plays recorded voices for Professor Vayu, Breeze and Captain Muggy from the `audio` folder. They were made with the free Kokoro text-to-speech model. If a clip cannot load, the game falls back to the browser's own voice, and captions always show every word. If you change a line in `js/missions/m6-script.js` or a Mission 6 question, the old clip no longer matches, so that line is read by the browser voice until it is recorded again.
+## Recorded voices (Missions 6 to 11)
+Missions 6 to 11 play recorded voices for Professor Vayu, Breeze and each villain (Captain Muggy, Lord Ultra, Baron Smog, Queen Drought and Greedy Gus) from the `audio` folder. They were made with the free Kokoro text-to-speech model. If a clip cannot load, the game falls back to the browser's own voice, and captions always show every word. If you change a line in a `js/missions/m*-script.js` file or a question for one of these missions, the old clip no longer matches, so that line is read by the browser voice until it is recorded again with `tools/lines.mjs` and `tools/voices.py`.
 
 ## Editing the questions
 All questions live in `js/data/questions.js`, one block per mission. Each question has the page number from the chapter, the answer, and the explanation the narrator reads out. Keep the same layout when you edit.

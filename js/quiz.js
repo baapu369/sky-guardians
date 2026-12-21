@@ -44,6 +44,32 @@ export function checkTyped(q, input) {
   return false;
 }
 
+// Words the kid typed that were accepted only because of a small slip, with the book's spelling.
+// e.g. "nitorgen" -> "nitrogen". Plurals and other forms the question lists are not slips.
+export function spellSlips(q, input) {
+  const t = norm(input); if (!t) return [];
+  const src = [...(q.answers || []), ...((q.keywords || []).flat()), q.clue || ''];
+  const vocab = new Set();
+  for (const a of src) for (const w of norm(a).split(' ')) if (w) vocab.add(w);
+  const out = [], seen = new Set();
+  for (const w of t.split(' ')) {
+    if (w.length < 4 || /\d/.test(w) || vocab.has(w) || seen.has(w)) continue;
+    let best = null, bd = 99;
+    for (const v of vocab) {
+      if (v.length < 4 || /\d/.test(v)) continue;
+      // another form of the same word (plural, -es, -ed, -ing) is not a spelling slip
+      if (w.startsWith(v) && w.length - v.length <= 3) { best = null; bd = -1; break; }
+      if (v.startsWith(w) && v.length - w.length <= 3 && w.length >= 5) { best = null; bd = -1; break; }
+      let d = lev(w, v);
+      if (d === 2 && w.length === v.length && [...w].sort().join() === [...v].sort().join()) d = 1; // two letters swapped
+      if (d > 0 && d <= tol(v.length) && d < bd) { bd = d; best = v; }
+    }
+    if (best) { out.push({ typed: w, right: best }); seen.add(w); }
+  }
+  return out;
+}
+export const SPELL_LINE = { who: 'breeze', text: 'Right answer! But check your spelling. The correct spelling is on the screen.' };
+
 // ---------- scoring helpers ----------
 export function newRun(mode) {
   return { mode, score: 0, streak: 0, double: false, results: [], missed: [], onScore: null };
@@ -66,8 +92,10 @@ const who = (w) => (CAST[w] || CAST.vayu).name;
 
 function header(q, run, label) {
   const tags = [];
-  if (q.think) tags.push('<span class="tag think">Think! · 200 points</span>');
-  if (q.bonus) tags.push('<span class="tag think">Hidden bonus · 300 points</span>');
+  if (q.think) tags.push(`<span class="tag think">Think! · ${q.points || 200} points</span>`);
+  else if (q.bonus) tags.push(`<span class="tag think">Hidden bonus · ${q.points || 300} points</span>`);
+  else if (q.points) tags.push(`<span class="tag think">${q.points} points</span>`);
+  if (q.links) tags.push(`<span class="tag kind">Links Missions ${esc(q.links)}</span>`);
   if (q.kind) tags.push(`<span class="tag kind">${esc(q.kind)}</span>`);
   if (run.double) tags.push('<span class="tag dbl">Double points</span>');
   if (q.exercise) tags.push(`<span class="tag">Exercise ${esc(q.exercise)}</span>`);
@@ -78,7 +106,7 @@ function header(q, run, label) {
 function askOne(q, run, label, flair = null) {
   return new Promise(resolve => {
     const challenge = run.mode === 'challenge';
-    const base = q.bonus ? 300 : q.think ? 200 : 100, floor = q.bonus ? 90 : q.think ? 60 : 30;
+    const base = q.points || (q.bonus ? 300 : q.think ? 200 : 100), floor = Math.round(base * 0.3);
     const limit = (LIMITS[q.type] || 40) * (q.think ? 1.5 : 1);
     let tries = 0, clueN = 0, start = performance.now(), timerId = null, finished = false;
     const dbl = run.double; if (dbl) run.double = false;
@@ -270,13 +298,21 @@ function askOne(q, run, label, flair = null) {
         const every = flair ? 3 : 5;
         const hot = tries === 1 && run.streak > 0 && run.streak % every === 0;
         if (hot) { run.double = true; streakMsg = ` ${run.streak} in a row! The next question is worth double points.`; }
+        const slips = q.type === 'typed' ? spellSlips(q, inp.value) : [];
         if (flair) {
-          const r = flair.react(hot ? 'streak' : tries === 1 ? 'correct' : 'second', run);
+          const r = slips.length ? SPELL_LINE : flair.react(hot ? 'streak' : tries === 1 ? 'correct' : 'second', run);
           fbR('good', r, `+${pts} points.${streakMsg}`, q.explain);
           sayLines([r, { who: 'vayu', text: q.explain }]);
+        } else if (slips.length) {
+          fb('good', `Correct! +${pts} points.${streakMsg}`, q.explain);
+          sayLines([SPELL_LINE, { who: 'vayu', text: q.explain }]);
         } else {
           fb('good', `Correct! +${pts} points.${streakMsg}`, q.explain);
           say(`Correct! ${q.explain}`);
+        }
+        if (slips.length) {
+          $('#qFb').insertAdjacentHTML('afterbegin', `<div class="spell"><b>Check your spelling</b>${slips.map(x => `<div>You typed <s>${esc(x.typed)}</s>. The correct spelling is <b>${esc(x.right)}</b>.</div>`).join('')}</div>`);
+          run.spelling = (run.spelling || []).concat(slips.map(x => x.right));
         }
         run.results.push({ id: q.id, correct: tries === 1, points: pts });
         if (tries > 1) run.missed.push(q.id);

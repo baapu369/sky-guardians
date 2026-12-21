@@ -67,7 +67,9 @@ export function buildHub() {
     wall.add(panel);
     S.panels.push({ panel, tex, m });
   }
+  const crown = textPlane('★ GRAND CHALLENGE ★', { size: 64, w: 1024, h: 110, pw: 5.2, color: '#ffd23f' }); crown.position.set(0, 6.45, 0.22); wall.add(crown);
   S.drawPanels = (progress) => {
+    crown.material.opacity = progress[11]?.done ? 1 : 0.18;
     for (const p of S.panels) {
       const st = progress[p.m.id] || {};
       const lit = !!st.done;
@@ -96,9 +98,10 @@ export function buildHub() {
   hdoor.position.set(-9.0, 1.2, 2.9); hdoor.rotation.y = 0.9; scene.add(hdoor);
 
   // mission gates
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < MISSIONS.length; i++) {
     const m = MISSIONS[i];
-    const a = (-60 + i * (120 / 9)) * Math.PI / 180;
+    // Missions 1 to 10 in an arc; the Grand Challenge stands apart on the right
+    const a = (i < 10 ? -60 + i * (120 / 9) : 80) * Math.PI / 180;
     const x = Math.sin(a) * 8.2, z = -5.2 + (1 - Math.cos(a)) * 6.5;
     const g = new THREE.Group(); g.position.set(x, 0, z); g.lookAt(0, 0, 4); scene.add(g);
     const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.05, 0.12, 32), mat(0x9fb3c6, { r: 0.3, m: 0.6 }));
@@ -109,6 +112,7 @@ export function buildHub() {
     const num = textPlane(String(m.id), { size: 90, w: 256, h: 256, pw: 0.9, color: '#ffffff' });
     num.position.y = 1.3; g.add(num);
     const halo = glow(0x3fe0ff, 2.6, 0.35); halo.position.y = 1.3; g.add(halo);
+    if (i >= 10) g.scale.setScalar(1.25);
     g.userData.onPick = () => S.onGate && S.onGate(m);
     const lbl = addLabel(S, ring, `${m.id} ${m.title}`, 1.15);
     S.gates.push({ g, ring, ringMat, halo, m, lbl, num });

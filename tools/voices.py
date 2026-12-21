@@ -1,5 +1,5 @@
-"""Record every Mission 6 line with Kokoro and write js/data/voice-m6.js.
-Usage: python3 voices.py lines.json game_dir
+"""Record every line of a mission with Kokoro and write js/data/voice-<tag>.js and audio/<tag>/.
+Usage: python3 voices.py lines.json game_dir tag      (tag: m6, m7, ... or common)
 Cast: Professor Vayu (female bf_emma / male bm_george, follows the game's voice setting),
 Breeze the drone (af_bella, a little faster and higher), Captain Muggy (am_onyx, slower, lower, with an echo)."""
 import json, sys, os, re, hashlib, subprocess, tempfile
@@ -11,6 +11,10 @@ CAST = {
     'vayu-m': dict(voice='bm_george', speed=0.95, lang='en-gb', fx=None),
     'breeze': dict(voice='af_bella', speed=1.08, lang='en-us', fx='asetrate=24000*1.07,aresample=24000,atempo=0.95'),
     'muggy': dict(voice='am_onyx', speed=0.9, lang='en-us', fx='asetrate=24000*0.86,aresample=24000,atempo=1.12,aecho=0.8:0.6:60:0.25'),
+    'ultra': dict(voice='am_fenrir', speed=0.92, lang='en-us', fx='asetrate=24000*0.9,aresample=24000,atempo=1.08,aecho=0.8:0.7:40:0.3'),
+    'smog': dict(voice='bm_lewis', speed=0.9, lang='en-gb', fx='asetrate=24000*0.92,aresample=24000,atempo=1.07,aecho=0.8:0.5:80:0.2'),
+    'drought': dict(voice='bf_isabella', speed=0.95, lang='en-gb', fx='asetrate=24000*0.97,aresample=24000,atempo=1.02,aecho=0.8:0.6:50:0.2'),
+    'gus': dict(voice='am_puck', speed=1.08, lang='en-us', fx='asetrate=24000*1.05,aresample=24000,atempo=0.97'),
 }
 
 def clean(t):
@@ -18,7 +22,7 @@ def clean(t):
     t = t.replace('"', '').replace('“', '').replace('”', '')
     return t
 
-def main(src, game):
+def main(src, game, tag):
     lines = json.load(open(src))
     k = Kokoro('/home/user/ttswork/models/kokoro-v1.0.onnx', '/home/user/ttswork/models/voices-v1.0.bin')
     outdir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'clips'); os.makedirs(outdir, exist_ok=True)
@@ -57,17 +61,17 @@ def main(src, game):
             pcm[v][-1].append(a); pcm[v][-1].append(np.zeros(int(SR * GAP), np.float32))
             pos[v] += dur + GAP
             key = 'f' if v == 'vayu-f' else 'm' if v == 'vayu-m' else 'a'
-            e[key] = [f'audio/m6/{v}-{part}.mp3', round(off, 3), round(dur, 3)]
-    adir = os.path.join(game, 'audio', 'm6'); os.makedirs(adir, exist_ok=True)
+            e[key] = [f'audio/{tag}/{v}-{part}.mp3', round(off, 3), round(dur, 3)]
+    adir = os.path.join(game, 'audio', tag); os.makedirs(adir, exist_ok=True)
     for f in os.listdir(adir): os.remove(os.path.join(adir, f))
     for v, chunks in pcm.items():
         for i, parts in enumerate(chunks, 1):
             with tempfile.TemporaryDirectory() as d:
                 wav = os.path.join(d, 'a.wav'); sf.write(wav, np.concatenate(parts), SR)
                 subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', wav, '-ar', str(SR), '-ac', '1', '-b:a', '48k', os.path.join(adir, f'{v}-{i}.mp3')], check=True)
-    js = '// Recorded voice clips for Mission 6, made by tools/voices.py with Kokoro.\n// Keyed by the exact line text: [sound file, start in seconds, length in seconds].\nexport const CLIPS = ' + json.dumps(clips, ensure_ascii=False, indent=0) + ';\n'
-    open(os.path.join(game, 'js', 'data', 'voice-m6.js'), 'w').write(js)
+    js = f'// Recorded voice clips ({tag}), made by tools/voices.py with Kokoro.\n// Keyed by the exact line text: [sound file, start in seconds, length in seconds].\nexport const CLIPS = ' + json.dumps(clips, ensure_ascii=False, indent=0) + ';\n'
+    open(os.path.join(game, 'js', 'data', f'voice-{tag}.js'), 'w').write(js)
     print(len(clips), 'lines')
 
 if __name__ == '__main__':
-    main(sys.argv[1], sys.argv[2])
+    main(sys.argv[1], sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else 'm6')
